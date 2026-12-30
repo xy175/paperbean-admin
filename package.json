@@ -1,0 +1,24 @@
+{
+  "name": "paperbean-admin",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "description": "Open-source SoybeanAdmin-inspired frontend for exam paper composition, question bank management, and A4 print preview.",
+  "keywords": [
+    "exam-paper",
+    "question-bank",
+    "paper-composer",
+    "soybean-admin",
+    "education",
+    "open-source"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}
