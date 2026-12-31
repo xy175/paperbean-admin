@@ -54,9 +54,9 @@ export function renderSettings() {
           <p class="card-subtitle">所有题库与组合试卷均保存在浏览器 LocalStorage 中，可随时导出 JSON 进行 Git 版本管理或迁移</p>
         </div>
 
-        <div style="padding:12px 14px;border-radius:var(--radius-sm);background:var(--bg-subtle);border:1px solid var(--border);font-size:13px;display:flex;justify-content:space-between;">
-          <span>当前本地存储规模</span>
-          <strong>${state.questions.length} 道试题 · ${state.papers.length} 份试卷</strong>
+        <div style="padding:12px 14px;border-radius:var(--radius-sm);background:var(--bg-subtle);border:1px solid var(--border);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+          <span>当前题库与资料库规模</span>
+          <strong>${state.questions.length.toLocaleString()} 道试题 · ${state.papers.length} 份试卷 · ${(state.archive || []).length.toLocaleString()} 份本地资料索引</strong>
         </div>
 
         <div style="display:flex;flex-direction:column;gap:10px;">

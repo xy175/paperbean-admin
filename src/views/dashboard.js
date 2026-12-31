@@ -54,9 +54,9 @@ export function renderDashboard() {
         <p class="page-subtitle">${state.lang === 'zh' ? '实时掌握题库增长、难度分布与近期试卷组合进度' : 'Real-time question bank metrics, difficulty balance, and exam assembly'}</p>
       </div>
       <div class="page-actions">
-        <button class="btn" data-nav="blueprint">
-          ${icon('calendar', 15)}
-          <span>2026 学年 · 秋季学期</span>
+        <button class="btn" data-nav="archive">
+          ${icon('fileText', 15)}
+          <span>本地资料总库 (${(state.archive || []).length.toLocaleString()})</span>
         </button>
         <button class="btn" data-action="export-csv">
           ${icon('download', 15)}

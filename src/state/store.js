@@ -1,8 +1,13 @@
-import { INITIAL_QUESTIONS, INITIAL_PAPERS, KNOWLEDGE_TREE } from '../data/seed.js';
+import { KNOWLEDGE_TREE } from '../data/seed.js';
 import { I18N } from '../data/i18n.js';
 
-const STORAGE_KEY = 'paperbean_admin_state_v2_math';
-const LEGACY_STORAGE_KEY = 'paperbean_admin_state_v1';
+const STORAGE_KEY = 'paperbean_admin_state_v3_full_math';
+const LEGACY_KEYS = ['paperbean_admin_state_v2_math', 'paperbean_admin_state_v1'];
+const IDB_NAME = 'paperbean_math_db';
+const IDB_STORE = 'backups';
+
+let builtinQuestions = [];
+let builtinPapers = [];
 
 function deepClone(obj) {
   return JSON.parse(JSON.stringify(obj));
@@ -34,20 +39,77 @@ export function renderQuestionImages(q, { compact = false, print = false } = {})
   return html;
 }
 
-function loadPersisted() {
+// Lightweight IndexedDB helper for large custom backup imports (>5MB safe)
+function openIdb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) return resolve(null);
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains(IDB_STORE)) {
+        req.result.createObjectStore(IDB_STORE);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function idbSet(key, val) {
+  try {
+    const db = await openIdb();
+    if (!db) return;
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(val, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch { /* ignore */ }
+}
+
+async function idbGet(key) {
+  try {
+    const db = await openIdb();
+    if (!db) return null;
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function idbClear() {
+  try {
+    const db = await openIdb();
+    if (!db) return;
+    await new Promise(resolve => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch { /* ignore */ }
+}
+
+function loadPersistedMeta() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw);
-    // Preserve UI theme/lang prefs from v1 while loading the new local math library
-    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (legacyRaw) {
-      const legacy = JSON.parse(legacyRaw);
-      return {
-        lang: legacy.lang,
-        theme: legacy.theme,
-        accent: legacy.accent,
-        sidebarCollapsed: legacy.sidebarCollapsed
-      };
+    for (const lk of LEGACY_KEYS) {
+      const lraw = localStorage.getItem(lk);
+      if (lraw) {
+        const legacy = JSON.parse(lraw);
+        return {
+          lang: legacy.lang,
+          theme: legacy.theme,
+          accent: legacy.accent,
+          sidebarCollapsed: legacy.sidebarCollapsed
+        };
+      }
     }
     return null;
   } catch {
@@ -55,22 +117,24 @@ function loadPersisted() {
   }
 }
 
-const persisted = loadPersisted();
+const persisted = loadPersistedMeta();
 
 export const state = {
+  loading: true,
+  loadError: null,
   lang: persisted?.lang || 'zh',
   theme: persisted?.theme || 'light',
   accent: persisted?.accent || 'indigo',
   sidebarCollapsed: persisted?.sidebarCollapsed || false,
   schoolHeader: persisted?.schoolHeader || '中学数学教研中心 · 标准化命题与组卷系统',
   activeRoute: persisted?.activeRoute || 'dashboard',
-  openTabs: persisted?.openTabs || ['dashboard', 'composer', 'bank', 'preview'],
+  openTabs: persisted?.openTabs || ['dashboard', 'composer', 'bank', 'archive', 'preview'],
   trendRange: '12m',
   dashboardStatusFilter: 'all',
   dashboardSearch: '',
   dashboardPage: 1,
 
-  // Question Bank Filters
+  // Question Bank Filters & Pagination
   bankFilters: {
     subject: 'all',
     type: 'all',
@@ -78,14 +142,32 @@ export const state = {
     knowledge: 'all',
     keyword: ''
   },
+  bankPage: 1,
   editingQuestionId: null,
-  selectedKnowledge: KNOWLEDGE_TREE[0]?.children[0]?.name || INITIAL_QUESTIONS[0]?.knowledge || '',
-  previewMode: 'student', // 'student' | 'teacher'
+  selectedKnowledge: KNOWLEDGE_TREE[0]?.children[0]?.name || '有理数及其运算',
+  kpPage: 1,
+  previewMode: 'student',
 
-  // Core Data
-  questions: persisted?.questions || deepClone(INITIAL_QUESTIONS),
-  papers: persisted?.papers || deepClone(INITIAL_PAPERS),
-  activePaperId: persisted?.activePaperId || INITIAL_PAPERS[0].id,
+  // Local Archive Filters & Pagination
+  archive: [],
+  archiveFilters: {
+    grade: 'all',
+    edition: 'all',
+    kind: 'all',
+    ext: 'all',
+    keyword: ''
+  },
+  archivePage: 1,
+
+  // Core Data (loaded async from ./data/*.json)
+  questions: [],
+  papers: [],
+  activePaperId: persisted?.activePaperId || '',
+
+  // User delta tracking for lightweight persistence
+  addedQuestions: persisted?.addedQuestions || [],
+  editedQuestions: persisted?.editedQuestions || {},
+  hasImportedOverride: Boolean(persisted?.hasImportedOverride),
 
   // UI transient
   cmdOpen: false,
@@ -95,10 +177,58 @@ export const state = {
   toasts: []
 };
 
+function mergeBuiltinWithDeltas() {
+  const editedMap = state.editedQuestions || {};
+  const merged = builtinQuestions.map(q => editedMap[q.id] ? deepClone(editedMap[q.id]) : deepClone(q));
+  const added = (state.addedQuestions || []).map(q => deepClone(q));
+  return [...added, ...merged];
+}
+
+export async function loadInitialData() {
+  try {
+    const [qRes, pRes, aRes] = await Promise.all([
+      fetch('./data/questions.json'),
+      fetch('./data/papers.json'),
+      fetch('./data/archive.json')
+    ]);
+    if (!qRes.ok || !pRes.ok) {
+      throw new Error(`数据加载失败 (${qRes.status}/${pRes.status})`);
+    }
+    builtinQuestions = await qRes.json();
+    builtinPapers = await pRes.json();
+    state.archive = aRes.ok ? await aRes.json() : [];
+
+    if (state.hasImportedOverride) {
+      const imported = await idbGet('customBackup');
+      if (imported && Array.isArray(imported.questions) && Array.isArray(imported.papers)) {
+        state.questions = imported.questions;
+        state.papers = imported.papers;
+      } else {
+        state.hasImportedOverride = false;
+        state.questions = mergeBuiltinWithDeltas();
+        state.papers = persisted?.papers?.length ? persisted.papers : deepClone(builtinPapers);
+      }
+    } else {
+      state.questions = mergeBuiltinWithDeltas();
+      state.papers = persisted?.papers?.length ? persisted.papers : deepClone(builtinPapers);
+    }
+
+    if (!state.papers.some(p => p.id === state.activePaperId)) {
+      state.activePaperId = state.papers[0]?.id || '';
+    }
+    state.loading = false;
+    state.loadError = null;
+    notify(false);
+  } catch (err) {
+    state.loading = false;
+    state.loadError = String(err?.message || err);
+    notify(false);
+  }
+}
+
 export function getKnowledgeTree() {
   const treeMap = new Map();
 
-  // Seed with default curriculum tree
   KNOWLEDGE_TREE.forEach(subj => {
     const childMap = new Map();
     subj.children.forEach(kp => {
@@ -115,7 +245,6 @@ export function getKnowledgeTree() {
     });
   });
 
-  // Dynamically merge any custom subject / knowledge / chapter present in questions
   state.questions.forEach(q => {
     const subjName = (q.subject || '未分类学科').trim();
     const kpName = (q.knowledge || '综合模块').trim();
@@ -140,7 +269,6 @@ export function getKnowledgeTree() {
     }
   });
 
-  // Filter out empty seed subjects only if user completely replaced with another domain
   const result = [];
   treeMap.forEach(subjNode => {
     const children = [];
@@ -181,11 +309,16 @@ export function persist() {
       schoolHeader: state.schoolHeader,
       activeRoute: state.activeRoute,
       openTabs: state.openTabs,
-      questions: state.questions,
       papers: state.papers,
-      activePaperId: state.activePaperId
+      activePaperId: state.activePaperId,
+      addedQuestions: state.addedQuestions,
+      editedQuestions: state.editedQuestions,
+      hasImportedOverride: state.hasImportedOverride
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    if (state.hasImportedOverride) {
+      idbSet('customBackup', { questions: state.questions, papers: state.papers });
+    }
   } catch {
     // ignore quota errors
   }
@@ -288,7 +421,6 @@ export function toggleQuestionInActivePaper(qId) {
   const q = getQuestionById(qId);
   if (!paper || !q) return;
 
-  // Check if exists -> remove
   let removed = false;
   paper.sections.forEach(sec => {
     const before = sec.items.length;
@@ -304,7 +436,6 @@ export function toggleQuestionInActivePaper(qId) {
     return;
   }
 
-  // Add to matching section or create one
   const sectionTitles = {
     single: '单项选择题',
     multiple: '多项选择题',
@@ -331,8 +462,38 @@ export function toggleQuestionInActivePaper(qId) {
   notify();
 }
 
+export function saveQuestionRecord(qObj, isExisting) {
+  if (isExisting) {
+    const idx = state.questions.findIndex(item => item.id === qObj.id);
+    if (idx !== -1) state.questions[idx] = qObj;
+    const addedIdx = state.addedQuestions.findIndex(item => item.id === qObj.id);
+    if (addedIdx !== -1) {
+      state.addedQuestions[addedIdx] = qObj;
+    } else {
+      state.editedQuestions[qObj.id] = qObj;
+    }
+  } else {
+    state.questions.unshift(qObj);
+    state.addedQuestions.unshift(qObj);
+  }
+}
+
+export async function importBackupData(questions, papers) {
+  state.questions = questions;
+  state.papers = papers;
+  state.activePaperId = papers[0]?.id || state.activePaperId;
+  state.hasImportedOverride = true;
+  state.addedQuestions = [];
+  state.editedQuestions = {};
+  state.bankPage = 1;
+  state.kpPage = 1;
+  await idbSet('customBackup', { questions, papers });
+  toast(`备份导入成功！已载入 ${questions.length} 道试题与 ${papers.length} 份试卷`);
+  notify();
+}
+
 export function createNewPaper() {
-  const nextNum = 10 + state.papers.length;
+  const nextNum = 20 + state.papers.length;
   const defaultSubject = state.questions[0]?.subject || '七年级上册数学';
   const singles = state.questions.filter(q => q.type === 'single').slice(0, 3);
   const fills = state.questions.filter(q => q.type === 'fill').slice(0, 2);
@@ -405,11 +566,11 @@ export function smartAssemblePaper(config) {
   };
 
   const sectionSpecs = [
-    { type: 'single', name: '单项选择题', defaultScore: 5, desc: '每小题只有一个最符合题意的选项' },
-    { type: 'multiple', name: '多项选择题', defaultScore: 8, desc: '错选不得分，少选得一半分' },
-    { type: 'boolean', name: '判断题', defaultScore: 4, desc: '判断下列说法正确与否' },
-    { type: 'fill', name: '填空题', defaultScore: 5, desc: '请在横线处填入准确内容' },
-    { type: 'essay', name: '简答与综合题', defaultScore: 15, desc: '请写出完整分析或计算过程' }
+    { type: 'single', name: '单项选择题', defaultScore: 3, desc: '每小题只有一个最符合题意的选项' },
+    { type: 'multiple', name: '多项选择题', defaultScore: 5, desc: '错选不得分，少选得一半分' },
+    { type: 'boolean', name: '判断题', defaultScore: 3, desc: '判断下列说法正确与否' },
+    { type: 'fill', name: '填空题', defaultScore: 3, desc: '请在横线处填入准确内容' },
+    { type: 'essay', name: '计算与综合解答题', defaultScore: 8, desc: '请写出完整分析或计算过程' }
   ];
   const cnNums = ['一', '二', '三', '四', '五'];
   const newSections = [];
@@ -442,16 +603,22 @@ export function smartAssemblePaper(config) {
   notify();
 }
 
-export function resetDemoData() {
+export async function resetDemoData() {
   localStorage.removeItem(STORAGE_KEY);
-  state.questions = deepClone(INITIAL_QUESTIONS);
-  state.papers = deepClone(INITIAL_PAPERS);
-  state.activePaperId = INITIAL_PAPERS[0].id;
-  state.selectedKnowledge = KNOWLEDGE_TREE[0]?.children[0]?.name || INITIAL_QUESTIONS[0]?.knowledge || '';
+  await idbClear();
+  state.addedQuestions = [];
+  state.editedQuestions = {};
+  state.hasImportedOverride = false;
+  state.questions = deepClone(builtinQuestions);
+  state.papers = deepClone(builtinPapers);
+  state.activePaperId = builtinPapers[0]?.id || '';
+  state.selectedKnowledge = KNOWLEDGE_TREE[0]?.children[0]?.name || state.questions[0]?.knowledge || '';
+  state.bankPage = 1;
+  state.kpPage = 1;
   state.accent = 'indigo';
   state.theme = 'light';
   state.schoolHeader = '中学数学教研中心 · 标准化命题与组卷系统';
-  toast('已恢复默认内置数学题库与试卷数据');
+  toast('已恢复默认内置初中数学全量题库与试卷');
   notify();
 }
 

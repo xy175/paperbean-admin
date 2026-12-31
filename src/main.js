@@ -13,13 +13,17 @@ import {
   resetDemoData,
   formatNow,
   escHtml,
-  formatMultiline
+  formatMultiline,
+  loadInitialData,
+  saveQuestionRecord,
+  importBackupData
 } from './state/store.js';
 import { renderShell } from './components/shell.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderBlueprint } from './views/blueprint.js';
 import { renderQuestionBank } from './views/questionBank.js';
 import { renderKnowledgeTree } from './views/knowledgeTree.js';
+import { renderArchive } from './views/archive.js';
 import { renderQuestionEditor } from './views/questionEditor.js';
 import { renderComposer } from './views/composer.js';
 import { renderPapers } from './views/papers.js';
@@ -29,11 +33,18 @@ import { renderSettings } from './views/settings.js';
 const appEl = document.getElementById('app');
 
 function renderCurrentView() {
+  if (state.loading) {
+    return `<div class="card empty-state" style="padding:64px 20px;"><h4>正在加载初中数学全量题库与本地资料索引…</h4><p>请稍候片刻</p></div>`;
+  }
+  if (state.loadError) {
+    return `<div class="card empty-state" style="padding:64px 20px;"><h4>题库数据加载失败</h4><p>${escHtml(state.loadError)}</p></div>`;
+  }
   switch (state.activeRoute) {
     case 'dashboard': return renderDashboard();
     case 'blueprint': return renderBlueprint();
     case 'bank': return renderQuestionBank();
     case 'knowledge': return renderKnowledgeTree();
+    case 'archive': return renderArchive();
     case 'editor': return renderQuestionEditor();
     case 'composer': return renderComposer();
     case 'papers': return renderPapers();
@@ -50,9 +61,11 @@ function render() {
     ? '[data-dash-search]'
     : activeEl?.getAttribute('data-bank-filter') === 'keyword'
       ? '[data-bank-filter="keyword"]'
-      : activeEl?.id === 'cmdSearchInput'
-        ? '#cmdSearchInput'
-        : null;
+      : activeEl?.getAttribute('data-archive-filter') === 'keyword'
+        ? '[data-archive-filter="keyword"]'
+        : activeEl?.id === 'cmdSearchInput'
+          ? '#cmdSearchInput'
+          : null;
   const selStart = activeEl?.selectionStart;
 
   appEl.innerHTML = renderShell(renderCurrentView());
@@ -206,6 +219,41 @@ appEl.addEventListener('click', e => {
     return;
   }
 
+  const bankPageEl = e.target.closest('[data-bank-page]');
+  if (bankPageEl && !bankPageEl.disabled) {
+    state.bankPage = Number(bankPageEl.dataset.bankPage);
+    notify(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  const kpPageEl = e.target.closest('[data-kp-page]');
+  if (kpPageEl && !kpPageEl.disabled) {
+    state.kpPage = Number(kpPageEl.dataset.kpPage);
+    notify(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  const archivePageEl = e.target.closest('[data-archive-page]');
+  if (archivePageEl && !archivePageEl.disabled) {
+    state.archivePage = Number(archivePageEl.dataset.archivePage);
+    notify(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+
+  const copyPathEl = e.target.closest('[data-copy-path]');
+  if (copyPathEl) {
+    const p = copyPathEl.dataset.copyPath;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(p).then(() => toast('已复制本地路径到剪贴板')).catch(() => toast(p));
+    } else {
+      toast(p);
+    }
+    return;
+  }
+
   const openPaperEl = e.target.closest('[data-open-paper]');
   if (openPaperEl) {
     state.activePaperId = openPaperEl.dataset.openPaper;
@@ -342,6 +390,7 @@ appEl.addEventListener('click', e => {
   const kpEl = e.target.closest('[data-select-kp]');
   if (kpEl) {
     state.selectedKnowledge = kpEl.dataset.selectKp;
+    state.kpPage = 1;
     notify(false);
     return;
   }
@@ -350,6 +399,7 @@ appEl.addEventListener('click', e => {
   if (filterBankKp) {
     state.bankFilters.knowledge = filterBankKp.dataset.filterBankKp;
     state.bankFilters.subject = 'all';
+    state.bankPage = 1;
     navigate('bank');
     return;
   }
@@ -424,6 +474,11 @@ appEl.addEventListener('click', e => {
       notify();
     } else if (act === 'reset-bank-filters') {
       state.bankFilters = { subject: 'all', type: 'all', difficulty: 'all', knowledge: 'all', keyword: '' };
+      state.bankPage = 1;
+      notify(false);
+    } else if (act === 'reset-archive-filters') {
+      state.archiveFilters = { grade: 'all', edition: 'all', kind: 'all', ext: 'all', keyword: '' };
+      state.archivePage = 1;
       notify(false);
     } else if (act === 'clear-edit-q') {
       state.editingQuestionId = null;
@@ -476,6 +531,15 @@ appEl.addEventListener('input', e => {
     const key = tEl.dataset.bankFilter;
     state.bankFilters[key] = tEl.value;
     if (key === 'subject') state.bankFilters.knowledge = 'all';
+    state.bankPage = 1;
+    notify(false);
+    return;
+  }
+
+  if (tEl.hasAttribute('data-archive-filter')) {
+    const key = tEl.dataset.archiveFilter;
+    state.archiveFilters[key] = tEl.value;
+    state.archivePage = 1;
     notify(false);
     return;
   }
@@ -578,11 +642,7 @@ appEl.addEventListener('change', e => {
       try {
         const parsed = JSON.parse(String(reader.result));
         if (Array.isArray(parsed.questions) && Array.isArray(parsed.papers)) {
-          state.questions = parsed.questions;
-          state.papers = parsed.papers;
-          state.activePaperId = parsed.papers[0]?.id || state.activePaperId;
-          toast('备份导入成功！');
-          notify();
+          importBackupData(parsed.questions, parsed.papers);
         } else {
           toast('JSON 格式不符合 PaperBean 备份规范');
         }
@@ -638,13 +698,12 @@ appEl.addEventListener('submit', e => {
     };
 
     if (existingId) {
-      const idx = state.questions.findIndex(item => item.id === existingId);
-      if (idx !== -1) state.questions[idx] = qObj;
+      saveQuestionRecord(qObj, true);
       state.editingQuestionId = null;
       toast(`已更新试题 ${existingId}`);
       navigate('bank');
     } else {
-      state.questions.unshift(qObj);
+      saveQuestionRecord(qObj, false);
       if (fd.get('addToPaper')) {
         toggleQuestionInActivePaper(qObj.id);
       } else {
@@ -676,3 +735,4 @@ document.documentElement.setAttribute('data-theme', state.theme);
 document.documentElement.setAttribute('data-accent', state.accent);
 subscribe(render);
 render();
+loadInitialData();

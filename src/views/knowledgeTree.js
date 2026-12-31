@@ -1,12 +1,35 @@
 import { state, t, getPaperQuestionIds, getKnowledgeTree, escHtml, formatMultiline, renderQuestionImages } from '../state/store.js';
 import { icon } from '../components/icons.js';
 
+function renderKpPagination(curPage, totalPages) {
+  const pages = [];
+  const add = p => { if (!pages.includes(p)) pages.push(p); };
+  add(1);
+  for (let p = Math.max(2, curPage - 2); p <= Math.min(totalPages - 1, curPage + 2); p++) add(p);
+  if (totalPages > 1) add(totalPages);
+
+  let html = `<button class="page-btn" data-kp-page="${curPage - 1}" ${curPage <= 1 ? 'disabled' : ''}>上一页</button>`;
+  let prev = 0;
+  for (const p of pages) {
+    if (prev && p - prev > 1) html += `<span style="padding:0 4px;color:var(--text-subtle);">…</span>`;
+    html += `<button class="page-btn ${p === curPage ? 'is-active' : ''}" data-kp-page="${p}">${p}</button>`;
+    prev = p;
+  }
+  html += `<button class="page-btn" data-kp-page="${curPage + 1}" ${curPage >= totalPages ? 'disabled' : ''}>下一页</button>`;
+  return html;
+}
+
 export function renderKnowledgeTree() {
   const activeIds = getPaperQuestionIds();
   const tree = getKnowledgeTree();
   const allKps = tree.flatMap(s => s.children.map(c => c.name));
   const selectedKp = allKps.includes(state.selectedKnowledge) ? state.selectedKnowledge : (allKps[0] || '');
   const kpQuestions = state.questions.filter(q => q.knowledge === selectedKp);
+
+  const pageSize = 20;
+  const totalPages = Math.max(1, Math.ceil(kpQuestions.length / pageSize));
+  const curPage = Math.min(state.kpPage || 1, totalPages);
+  const pageQs = kpQuestions.slice((curPage - 1) * pageSize, curPage * pageSize);
 
   return `
     <div class="page-header">
@@ -56,7 +79,7 @@ export function renderKnowledgeTree() {
         </div>
 
         <div>
-          ${kpQuestions.length ? kpQuestions.map(q => {
+          ${pageQs.length ? pageQs.map(q => {
             const added = activeIds.has(q.id);
             return `
               <div class="composer-q-item">
@@ -85,6 +108,13 @@ export function renderKnowledgeTree() {
             `;
           }).join('') : `<div class="empty-state">该知识点模块下暂无试题</div>`}
         </div>
+
+        ${kpQuestions.length > pageSize ? `
+          <div class="table-footer">
+            <span>显示第 ${(curPage - 1) * pageSize + 1}-${Math.min(curPage * pageSize, kpQuestions.length)} 题，共 ${kpQuestions.length} 题</span>
+            <div class="pagination">${renderKpPagination(curPage, totalPages)}</div>
+          </div>
+        ` : ''}
       </div>
     </div>
   `;

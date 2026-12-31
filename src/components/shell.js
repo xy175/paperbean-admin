@@ -14,6 +14,7 @@ export const NAV_GROUPS = [
     items: [
       { id: 'bank', icon: 'database' },
       { id: 'knowledge', icon: 'tree' },
+      { id: 'archive', icon: 'fileText' },
       { id: 'editor', icon: 'edit' }
     ]
   },
@@ -164,16 +165,16 @@ function renderNotifPopover() {
       </div>
       <div style="padding:8px 14px;font-size:12.5px;display:flex;flex-direction:column;gap:10px;">
         <div>
-          <div style="font-weight:600;">已接入本地初中数学全量题库</div>
-          <div style="color:var(--text-muted);font-size:11.5px;">含七上/七下/八下共 ${state.questions.length} 道试题与 ${state.papers.length} 份标准试卷 · 已就绪</div>
+          <div style="font-weight:600;">已接入初中数学全量结构化题库</div>
+          <div style="color:var(--text-muted);font-size:11.5px;">覆盖七上至中考共 ${state.questions.length.toLocaleString()} 道试题、${state.papers.length} 份标准试卷</div>
         </div>
         <div style="border-top:1px solid var(--border);padding-top:8px;">
-          <div style="font-weight:600;">北师大七上 5 套模拟卷配图已同步</div>
-          <div style="color:var(--text-muted);font-size:11.5px;">61 张高清几何配图支持题库预览与 A4 打印排版</div>
+          <div style="font-weight:600;">本地 C 盘数学资料总库已全量建索引</div>
+          <div style="color:var(--text-muted);font-size:11.5px;">支持检索 ${(state.archive || []).length.toLocaleString()} 份 PDF/Word/LaTeX 原始教学资料</div>
         </div>
         <div style="border-top:1px solid var(--border);padding-top:8px;padding-bottom:4px;">
-          <div style="font-weight:600;">知识点树已升级为动态分类引擎</div>
-          <div style="color:var(--text-muted);font-size:11.5px;">支持自定义学科/知识点录入与 JSON 备份导入</div>
+          <div style="font-weight:600;">知识点树与分页引擎已全面升级</div>
+          <div style="color:var(--text-muted);font-size:11.5px;">支持动态自定义分类、几何配图打印与增量持久化</div>
         </div>
       </div>
     </div>
