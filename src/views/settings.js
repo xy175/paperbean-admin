@@ -66,7 +66,7 @@ export function renderSettings() {
             <span>导入 JSON 备份恢复数据</span>
             <input type="file" accept=".json" id="importBackupInput" style="display:none;" />
           </label>
-          <button class="btn btn-danger-ghost" style="border-color:var(--border);" data-action="reset-demo">${icon('refresh', 15)}<span>重置为默认开源演示数据</span></button>
+          <button class="btn btn-danger-ghost" style="border-color:var(--border);" data-action="reset-demo">${icon('refresh', 15)}<span>重置为默认内置数学题库</span></button>
         </div>
       </div>
     </div>

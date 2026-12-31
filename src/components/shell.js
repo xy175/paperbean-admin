@@ -1,4 +1,4 @@
-import { state, t, computePaperStats, getActivePaper } from '../state/store.js';
+import { state, t, computePaperStats, getActivePaper, escHtml, formatMultiline, renderQuestionImages } from '../state/store.js';
 import { icon, brandLogoSvg } from './icons.js';
 
 export const NAV_GROUPS = [
@@ -164,16 +164,16 @@ function renderNotifPopover() {
       </div>
       <div style="padding:8px 14px;font-size:12.5px;display:flex;flex-direction:column;gap:10px;">
         <div>
-          <div style="font-weight:600;">《2026 秋季计算机综合期末卷》已审核发布</div>
-          <div style="color:var(--text-muted);font-size:11.5px;">难度系数 0.65，符合学院标准区间 · 10 分钟前</div>
+          <div style="font-weight:600;">已接入本地初中数学全量题库</div>
+          <div style="color:var(--text-muted);font-size:11.5px;">含七上/七下/八下共 ${state.questions.length} 道试题与 ${state.papers.length} 份标准试卷 · 已就绪</div>
         </div>
         <div style="border-top:1px solid var(--border);padding-top:8px;">
-          <div style="font-weight:600;">题库新增 6 道深度学习与前端工程试题</div>
-          <div style="color:var(--text-muted);font-size:11.5px;">赵清禾 提交审核并已入库 · 2 小时前</div>
+          <div style="font-weight:600;">北师大七上 5 套模拟卷配图已同步</div>
+          <div style="color:var(--text-muted);font-size:11.5px;">61 张高清几何配图支持题库预览与 A4 打印排版</div>
         </div>
         <div style="border-top:1px solid var(--border);padding-top:8px;padding-bottom:4px;">
-          <div style="font-weight:600;">开源版本 PaperBean v1.0 本地持久化已就绪</div>
-          <div style="color:var(--text-muted);font-size:11.5px;">支持 JSON 备份导入与 A4 标准化打印 · 今天</div>
+          <div style="font-weight:600;">知识点树已升级为动态分类引擎</div>
+          <div style="color:var(--text-muted);font-size:11.5px;">支持自定义学科/知识点录入与 JSON 备份导入</div>
         </div>
       </div>
     </div>
@@ -229,19 +229,20 @@ function renderQuestionModal(qId) {
           <button class="icon-btn" data-action="close-modals">${icon('close', 16)}</button>
         </div>
         <div class="modal-body" style="display:flex;flex-direction:column;gap:14px;">
-          <div style="font-size:14.5px;font-weight:600;line-height:1.6;">${q.stem}</div>
+          <div style="font-size:14.5px;font-weight:600;line-height:1.65;">${formatMultiline(q.stem)}</div>
+          ${renderQuestionImages(q)}
           ${q.options && q.options.length ? `
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-              ${q.options.map(opt => `<div class="tag" style="padding:8px 10px;font-size:13px;">${opt}</div>`).join('')}
+              ${q.options.map(opt => `<div class="tag" style="padding:8px 10px;font-size:13px;">${escHtml(opt)}</div>`).join('')}
             </div>
           ` : ''}
           <div style="padding:12px 14px;border-radius:var(--radius-sm);background:var(--primary-soft-2);border:1px solid var(--primary-border);">
-            <div style="font-size:12.5px;font-weight:700;color:var(--primary);margin-bottom:4px;">参考答案：${q.answer}</div>
-            <div style="font-size:13px;color:var(--text-secondary);line-height:1.6;"><strong>解析：</strong>${q.explanation}</div>
+            <div style="font-size:12.5px;font-weight:700;color:var(--primary);margin-bottom:6px;">参考答案：${formatMultiline(q.answer)}</div>
+            <div style="font-size:13px;color:var(--text-secondary);line-height:1.65;"><strong>解析：</strong><br />${formatMultiline(q.explanation)}</div>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--text-muted);">
-            <span>学科：${q.subject} / ${q.knowledge} / ${q.chapter}</span>
-            <span>建议分值：${q.score} 分 · 命题人：${q.author}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--text-muted);flex-wrap:wrap;gap:6px;">
+            <span>学科：${escHtml(q.subject)} / ${escHtml(q.knowledge)} / ${escHtml(q.chapter)}</span>
+            <span>建议分值：${q.score} 分 · 来源：${escHtml(q.author)}</span>
           </div>
         </div>
       </div>

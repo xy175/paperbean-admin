@@ -1,4 +1,4 @@
-import { state, t, getActivePaper, getQuestionById, computePaperStats } from '../state/store.js';
+import { state, t, getActivePaper, getQuestionById, computePaperStats, escHtml, formatMultiline, renderQuestionImages } from '../state/store.js';
 import { icon } from '../components/icons.js';
 
 export function renderComposer() {
@@ -110,17 +110,18 @@ export function renderComposer() {
                       <span class="drag-handle" title="拖拽调整顺序">${icon('grip', 16)}</span>
                       <span class="q-index-badge">${globalQIndex}</span>
                       <div class="q-body">
-                        <div class="q-stem">${q.stem}</div>
+                        <div class="q-stem">${formatMultiline(q.stem)}</div>
+                        ${renderQuestionImages(q, { compact: true })}
                         ${q.options && q.options.length ? `
                           <div class="q-options-grid">
-                            ${q.options.map(opt => `<div>${opt}</div>`).join('')}
+                            ${q.options.map(opt => `<div>${escHtml(opt)}</div>`).join('')}
                           </div>
                         ` : ''}
                         <div class="q-meta-row">
                           <span class="badge ${diffCls}">${t(`difficulty.${q.difficulty}`)}</span>
                           <span class="tag">${t(`types.${q.type}`)}</span>
-                          <span class="tag">${q.knowledge}</span>
-                          <span style="font-size:11.5px;color:var(--text-subtle);">答案：${q.answer}</span>
+                          <span class="tag">${escHtml(q.knowledge)}</span>
+                          <span style="font-size:11.5px;color:var(--text-subtle);">答案：${escHtml(q.answer)}</span>
                         </div>
                       </div>
                       <div class="q-controls">
@@ -242,23 +243,23 @@ function renderAutoAssemblePanel(subjects) {
         </div>
         <div class="form-field">
           <label class="form-label">单选题数</label>
-          <input class="input input-sm" type="number" name="single" min="0" max="10" value="4" />
+          <input class="input input-sm" type="number" name="single" min="0" max="20" value="10" />
         </div>
         <div class="form-field">
           <label class="form-label">多选题数</label>
-          <input class="input input-sm" type="number" name="multiple" min="0" max="6" value="2" />
+          <input class="input input-sm" type="number" name="multiple" min="0" max="10" value="0" />
         </div>
         <div class="form-field">
           <label class="form-label">判断题数</label>
-          <input class="input input-sm" type="number" name="boolean" min="0" max="6" value="2" />
+          <input class="input input-sm" type="number" name="boolean" min="0" max="10" value="0" />
         </div>
         <div class="form-field">
           <label class="form-label">填空题数</label>
-          <input class="input input-sm" type="number" name="fill" min="0" max="6" value="2" />
+          <input class="input input-sm" type="number" name="fill" min="0" max="15" value="6" />
         </div>
         <div class="form-field">
-          <label class="form-label">简答题数</label>
-          <input class="input input-sm" type="number" name="essay" min="0" max="4" value="2" />
+          <label class="form-label">简答/解答题数</label>
+          <input class="input input-sm" type="number" name="essay" min="0" max="15" value="6" />
         </div>
         <div>
           <button type="submit" class="btn btn-primary btn-sm" style="width:100%;">立即生成组合</button>

@@ -1,5 +1,4 @@
-import { state, t } from '../state/store.js';
-import { KNOWLEDGE_TREE } from '../data/seed.js';
+import { state, t, getKnowledgeTree, escHtml, formatMultiline } from '../state/store.js';
 import { icon } from '../components/icons.js';
 
 export function renderQuestionEditor() {
@@ -7,11 +6,18 @@ export function renderQuestionEditor() {
     ? state.questions.find(q => q.id === state.editingQuestionId)
     : null;
 
+  const tree = getKnowledgeTree();
+  const allSubjects = tree.map(s => s.name);
+  const allKps = tree.flatMap(s => s.children.map(c => ({ subject: s.name, name: c.name })));
+
+  // Default to currently selected knowledge module when creating new question
+  const defaultKpEntry = allKps.find(k => k.name === state.selectedKnowledge) || allKps[0] || { subject: '七年级上册数学', name: '有理数及其运算' };
+
   const q = editing || {
-    id: `Q-${1001 + state.questions.length}`,
-    subject: KNOWLEDGE_TREE[0].name,
-    knowledge: KNOWLEDGE_TREE[0].children[0].name,
-    chapter: KNOWLEDGE_TREE[0].children[0].chapters[0],
+    id: `MATH-${1001 + state.questions.length}`,
+    subject: defaultKpEntry.subject,
+    knowledge: defaultKpEntry.name,
+    chapter: '',
     type: 'single',
     difficulty: 'medium',
     score: 5,
@@ -19,16 +25,14 @@ export function renderQuestionEditor() {
     options: ['A. ', 'B. ', 'C. ', 'D. '],
     answer: 'A',
     explanation: '',
-    author: '张明远'
+    author: '数学教研组'
   };
-
-  const allKps = KNOWLEDGE_TREE.flatMap(s => s.children.map(c => ({ subject: s.name, name: c.name })));
 
   return `
     <div class="page-header">
       <div>
-        <h1 class="page-title">${editing ? `编辑试题 · ${editing.id}` : '录入新试题（Question Editor）'}</h1>
-        <p class="page-subtitle">支持单选、多选、判断、填空、简答五类标准题型，保存后立即同步至试题库与组卷工作台</p>
+        <h1 class="page-title">${editing ? `编辑试题 · ${escHtml(editing.id)}` : '录入新试题（Question Editor）'}</h1>
+        <p class="page-subtitle">支持单选、多选、判断、填空、简答五类标准题型；学科与知识点支持下拉选择或直接输入自定义分类</p>
       </div>
       <div class="page-actions">
         ${editing ? `<button class="btn" data-action="clear-edit-q">切换为新建模式</button>` : ''}
@@ -38,23 +42,25 @@ export function renderQuestionEditor() {
 
     <div class="editor-layout">
       <form id="questionEditorForm" class="card card-pad">
-        <input type="hidden" name="id" value="${editing ? editing.id : ''}" />
+        <input type="hidden" name="id" value="${editing ? escHtml(editing.id) : ''}" />
         <div class="form-grid">
           <div class="form-field">
-            <label class="form-label">学科分类</label>
-            <select class="select" name="subject">
-              ${KNOWLEDGE_TREE.map(s => `<option value="${s.name}" ${q.subject === s.name ? 'selected' : ''}>${s.name}</option>`).join('')}
-            </select>
+            <label class="form-label">学科分类（可选或自定义输入）</label>
+            <input class="input" name="subject" list="editorSubjectList" value="${escHtml(q.subject)}" placeholder="如：七年级上册数学" required />
+            <datalist id="editorSubjectList">
+              ${allSubjects.map(s => `<option value="${escHtml(s)}"></option>`).join('')}
+            </datalist>
           </div>
           <div class="form-field">
-            <label class="form-label">核心知识点</label>
-            <select class="select" name="knowledge">
-              ${allKps.map(k => `<option value="${k.name}" ${q.knowledge === k.name ? 'selected' : ''}>${k.name} (${k.subject.slice(0, 4)})</option>`).join('')}
-            </select>
+            <label class="form-label">核心知识点（可选或自定义输入）</label>
+            <input class="input" name="knowledge" list="editorKnowledgeList" value="${escHtml(q.knowledge)}" placeholder="如：有理数及其运算" required />
+            <datalist id="editorKnowledgeList">
+              ${allKps.map(k => `<option value="${escHtml(k.name)}">${escHtml(k.subject)}</option>`).join('')}
+            </datalist>
           </div>
           <div class="form-field">
             <label class="form-label">细化章节标签</label>
-            <input class="input" name="chapter" value="${q.chapter}" placeholder="如：树与二叉树" required />
+            <input class="input" name="chapter" value="${escHtml(q.chapter)}" placeholder="如：绝对值与分类讨论" required />
           </div>
           <div class="form-field">
             <label class="form-label">题型</label>
@@ -77,22 +83,22 @@ export function renderQuestionEditor() {
 
           <div class="form-field full">
             <label class="form-label">题干内容</label>
-            <textarea class="textarea" name="stem" rows="3" placeholder="请输入清晰完整的题干描述，填空题可使用 ________ 表示空格..." required>${q.stem}</textarea>
+            <textarea class="textarea" name="stem" rows="4" placeholder="请输入清晰完整的题干描述，填空题可使用 ________ 表示空格..." required>${escHtml(q.stem)}</textarea>
           </div>
 
           <div class="form-field full" id="editorOptionsWrap">
             <label class="form-label">选项列表（每行一个选项，选择题/判断题填写；填空/简答题可留空）</label>
-            <textarea class="textarea" name="options" rows="4" placeholder="A. 选项一&#10;B. 选项二&#10;C. 选项三&#10;D. 选项四">${(q.options || []).join('\n')}</textarea>
+            <textarea class="textarea" name="options" rows="4" placeholder="A. 选项一&#10;B. 选项二&#10;C. 选项三&#10;D. 选项四">${escHtml((q.options || []).join('\n'))}</textarea>
           </div>
 
           <div class="form-field full">
             <label class="form-label">参考答案</label>
-            <input class="input" name="answer" value="${q.answer}" placeholder="如：B 或 A, B, C 或 正确 或 简答要点" required />
+            <input class="input" name="answer" value="${escHtml(q.answer)}" placeholder="如：B 或 -9 或 简答要点" required />
           </div>
 
           <div class="form-field full">
             <label class="form-label">答案解析与评分标准</label>
-            <textarea class="textarea" name="explanation" rows="3" placeholder="填写解题思路、易错点或采分点说明...">${q.explanation}</textarea>
+            <textarea class="textarea" name="explanation" rows="4" placeholder="填写解题思路、一数通法、避坑指南或采分点说明...">${escHtml(q.explanation)}</textarea>
           </div>
         </div>
 
@@ -117,14 +123,14 @@ export function renderQuestionEditor() {
             <span class="badge badge-warning">${t(`difficulty.${q.difficulty}`)}</span>
             <span class="tag">${q.score} 分</span>
           </div>
-          <div style="font-weight:600;line-height:1.6;margin-bottom:8px;">${q.stem || '在左侧输入题干后，这里将实时呈现试题在试卷中的排版效果…'}</div>
-          ${q.options && q.options.length ? `<div style="font-size:13px;color:var(--text-secondary);display:grid;gap:4px;">${q.options.map(o => `<div>${o}</div>`).join('')}</div>` : ''}
+          <div style="font-weight:600;line-height:1.6;margin-bottom:8px;">${q.stem ? formatMultiline(q.stem) : '在左侧输入题干后，这里将实时呈现试题在试卷中的排版效果…'}</div>
+          ${q.options && q.options.length ? `<div style="font-size:13px;color:var(--text-secondary);display:grid;gap:4px;">${q.options.map(o => `<div>${escHtml(o)}</div>`).join('')}</div>` : ''}
         </div>
         <div style="font-size:12.5px;color:var(--text-muted);line-height:1.7;">
-          <div style="font-weight:600;color:var(--text-primary);margin-bottom:4px;">开源题库字段约定（JSON Schema）：</div>
-          <div>• 题干支持标准数学符号（如 <code>O(n log n)</code>、<code>∫</code>、<code>√</code>、<code>lim</code>）。</div>
-          <div>• 选择题每行录入一个选项，A4 打印视图会自动按两列对齐排版。</div>
-          <div>• 解析内容在「教师解析卷」模式下自动高亮显示，在「学生考试卷」模式下自动隐藏。</div>
+          <div style="font-weight:600;color:var(--text-primary);margin-bottom:4px;">数学题库字段约定（JSON Schema）：</div>
+          <div>• 题干支持标准 Unicode 数学符号（如 <code>x²</code>、<code>√(a²+1)</code>、<code>≤</code>、<code>∠</code>、<code>π</code>）与多行小题排版。</div>
+          <div>• 支持自定义新增学科与知识点，保存后将自动同步至「知识点树」与筛选器。</div>
+          <div>• 解析内容在「教师答案解析卷」模式下自动高亮显示，在「学生考试卷」模式下自动隐藏。</div>
         </div>
       </div>
     </div>

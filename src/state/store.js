@@ -1,17 +1,55 @@
-import { INITIAL_QUESTIONS, INITIAL_PAPERS } from '../data/seed.js';
+import { INITIAL_QUESTIONS, INITIAL_PAPERS, KNOWLEDGE_TREE } from '../data/seed.js';
 import { I18N } from '../data/i18n.js';
 
-const STORAGE_KEY = 'paperbean_admin_state_v1';
+const STORAGE_KEY = 'paperbean_admin_state_v2_math';
+const LEGACY_STORAGE_KEY = 'paperbean_admin_state_v1';
 
 function deepClone(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
 
+export function escHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function formatMultiline(str) {
+  return escHtml(str).replace(/\n/g, '<br />');
+}
+
+export function renderQuestionImages(q, { compact = false, print = false } = {}) {
+  let html = '';
+  if (q.images && q.images.length) {
+    const cls = print ? 'q-figures q-figures-print' : (compact ? 'q-figures q-figures-compact' : 'q-figures');
+    html += `<div class="${cls}">${q.images.map(src => `<img class="q-figure-img" src="${escHtml(src)}" alt="试题配图" loading="lazy" />`).join('')}</div>`;
+  }
+  if (q.optionImages && q.optionImages.length) {
+    const cls = print ? 'q-option-images q-option-images-print' : (compact ? 'q-option-images q-option-images-compact' : 'q-option-images');
+    html += `<div class="${cls}">${q.optionImages.map(opt => `<div class="q-option-img-item"><span class="q-option-img-label">${escHtml(opt.label)}</span><img src="${escHtml(opt.src)}" alt="选项${escHtml(opt.label)}" loading="lazy" /></div>`).join('')}</div>`;
+  }
+  return html;
+}
+
 function loadPersisted() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    return JSON.parse(raw);
+    if (raw) return JSON.parse(raw);
+    // Preserve UI theme/lang prefs from v1 while loading the new local math library
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw);
+      return {
+        lang: legacy.lang,
+        theme: legacy.theme,
+        accent: legacy.accent,
+        sidebarCollapsed: legacy.sidebarCollapsed
+      };
+    }
+    return null;
   } catch {
     return null;
   }
@@ -24,7 +62,7 @@ export const state = {
   theme: persisted?.theme || 'light',
   accent: persisted?.accent || 'indigo',
   sidebarCollapsed: persisted?.sidebarCollapsed || false,
-  schoolHeader: persisted?.schoolHeader || '智慧教研中心 · 标准化命题与组卷系统',
+  schoolHeader: persisted?.schoolHeader || '中学数学教研中心 · 标准化命题与组卷系统',
   activeRoute: persisted?.activeRoute || 'dashboard',
   openTabs: persisted?.openTabs || ['dashboard', 'composer', 'bank', 'preview'],
   trendRange: '12m',
@@ -41,7 +79,7 @@ export const state = {
     keyword: ''
   },
   editingQuestionId: null,
-  selectedKnowledge: '数据结构与算法',
+  selectedKnowledge: KNOWLEDGE_TREE[0]?.children[0]?.name || INITIAL_QUESTIONS[0]?.knowledge || '',
   previewMode: 'student', // 'student' | 'teacher'
 
   // Core Data
@@ -56,6 +94,75 @@ export const state = {
   autoAssembleOpen: false,
   toasts: []
 };
+
+export function getKnowledgeTree() {
+  const treeMap = new Map();
+
+  // Seed with default curriculum tree
+  KNOWLEDGE_TREE.forEach(subj => {
+    const childMap = new Map();
+    subj.children.forEach(kp => {
+      childMap.set(kp.name, {
+        id: kp.id,
+        name: kp.name,
+        chapters: new Set(kp.chapters || [])
+      });
+    });
+    treeMap.set(subj.name, {
+      id: subj.id,
+      name: subj.name,
+      children: childMap
+    });
+  });
+
+  // Dynamically merge any custom subject / knowledge / chapter present in questions
+  state.questions.forEach(q => {
+    const subjName = (q.subject || '未分类学科').trim();
+    const kpName = (q.knowledge || '综合模块').trim();
+    const chapName = (q.chapter || '').trim();
+    if (!treeMap.has(subjName)) {
+      treeMap.set(subjName, {
+        id: 'subj-custom-' + treeMap.size,
+        name: subjName,
+        children: new Map()
+      });
+    }
+    const subjNode = treeMap.get(subjName);
+    if (!subjNode.children.has(kpName)) {
+      subjNode.children.set(kpName, {
+        id: 'kp-custom-' + subjNode.children.size,
+        name: kpName,
+        chapters: new Set()
+      });
+    }
+    if (chapName) {
+      subjNode.children.get(kpName).chapters.add(chapName);
+    }
+  });
+
+  // Filter out empty seed subjects only if user completely replaced with another domain
+  const result = [];
+  treeMap.forEach(subjNode => {
+    const children = [];
+    subjNode.children.forEach(kpNode => {
+      children.push({
+        id: kpNode.id,
+        name: kpNode.name,
+        chapters: [...kpNode.chapters]
+      });
+    });
+    const hasQuestions = state.questions.some(q => q.subject === subjNode.name);
+    const isSeedSubj = KNOWLEDGE_TREE.some(s => s.name === subjNode.name);
+    if (hasQuestions || isSeedSubj) {
+      result.push({
+        id: subjNode.id,
+        name: subjNode.name,
+        children
+      });
+    }
+  });
+  return result;
+}
 
 const listeners = new Set();
 
@@ -225,23 +332,53 @@ export function toggleQuestionInActivePaper(qId) {
 }
 
 export function createNewPaper() {
-  const nextNum = 49 + state.papers.length;
+  const nextNum = 10 + state.papers.length;
+  const defaultSubject = state.questions[0]?.subject || '七年级上册数学';
+  const singles = state.questions.filter(q => q.type === 'single').slice(0, 3);
+  const fills = state.questions.filter(q => q.type === 'fill').slice(0, 2);
+  const essays = state.questions.filter(q => q.type === 'essay').slice(0, 2);
+  const sections = [];
+  if (singles.length) {
+    sections.push({
+      id: 'sec-' + Date.now() + '1',
+      title: '一、选择题',
+      desc: '每小题 3 分',
+      type: 'single',
+      items: singles.map(q => ({ qId: q.id, score: q.score || 3 }))
+    });
+  }
+  if (fills.length) {
+    sections.push({
+      id: 'sec-' + Date.now() + '2',
+      title: `${sections.length === 0 ? '一' : '二'}、填空题`,
+      desc: '每小题 3 分',
+      type: 'fill',
+      items: fills.map(q => ({ qId: q.id, score: q.score || 3 }))
+    });
+  }
+  if (essays.length) {
+    const cn = ['一', '二', '三'][sections.length] || String(sections.length + 1);
+    sections.push({
+      id: 'sec-' + Date.now() + '3',
+      title: `${cn}、解答题`,
+      desc: '请写出完整解题过程',
+      type: 'essay',
+      items: essays.map(q => ({ qId: q.id, score: q.score || 8 }))
+    });
+  }
   const newPaper = {
-    id: `EXM-2026-0${nextNum}`,
-    title: `新建自定义组合试卷 #${nextNum}`,
-    subtitle: '闭卷考试 · 答题时间 90 分钟 · 满分 100 分',
-    subject: '计算机与软件工程',
+    id: `EXM-MATH-0${nextNum}`,
+    title: `新建数学组合试卷 #${nextNum}`,
+    subtitle: '闭卷考试 · 答题时间 90 分钟',
+    subject: defaultSubject,
     duration: 90,
     showSeal: true,
-    author: '张明远',
-    authorEmail: 'zhang.my@edu.cn',
+    author: '数学教研组',
+    authorEmail: 'math_bank@local',
     avatarColor: '#5B5CE6',
     status: 'composing',
     updatedAt: formatNow(),
-    sections: [
-      { id: 'sec-' + Date.now() + '1', title: '一、单项选择题', desc: '每题 5 分', type: 'single', items: [{ qId: 'Q-1001', score: 5 }, { qId: 'Q-1003', score: 5 }] },
-      { id: 'sec-' + Date.now() + '2', title: '二、简答题', desc: '逻辑清晰即可得分', type: 'essay', items: [{ qId: 'Q-1021', score: 15 }] }
-    ]
+    sections
   };
   state.papers.unshift(newPaper);
   state.activePaperId = newPaper.id;
@@ -310,10 +447,11 @@ export function resetDemoData() {
   state.questions = deepClone(INITIAL_QUESTIONS);
   state.papers = deepClone(INITIAL_PAPERS);
   state.activePaperId = INITIAL_PAPERS[0].id;
+  state.selectedKnowledge = KNOWLEDGE_TREE[0]?.children[0]?.name || INITIAL_QUESTIONS[0]?.knowledge || '';
   state.accent = 'indigo';
   state.theme = 'light';
-  state.schoolHeader = '智慧教研中心 · 标准化命题与组卷系统';
-  toast('已恢复默认演示题库与试卷数据');
+  state.schoolHeader = '中学数学教研中心 · 标准化命题与组卷系统';
+  toast('已恢复默认内置数学题库与试卷数据');
   notify();
 }
 

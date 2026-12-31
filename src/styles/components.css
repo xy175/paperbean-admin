@@ -913,3 +913,92 @@
   margin: 10px 0 4px;
   color: var(--text-primary);
 }
+
+/* Math Question Figures & Visual Choice Grids */
+.q-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 8px 0;
+}
+
+.q-figures-compact {
+  margin: 6px 0 8px;
+}
+
+.q-figures-print {
+  justify-content: center;
+  margin: 10px 0;
+}
+
+.q-figure-img {
+  max-height: 150px;
+  max-width: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: #fff;
+  padding: 4px;
+}
+
+.q-figures-compact .q-figure-img {
+  max-height: 88px;
+}
+
+.q-figures-print .q-figure-img {
+  max-height: 185px;
+  border: none;
+  padding: 0;
+}
+
+.q-option-images {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 8px 0;
+}
+
+.q-option-images-compact {
+  max-width: 440px;
+}
+
+.q-option-images-print {
+  margin: 8px 0 8px 20px;
+}
+
+.q-option-img-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.q-option-images-print .q-option-img-item {
+  border: none;
+  padding: 2px;
+}
+
+.q-option-img-label {
+  font-weight: 600;
+  font-size: 12.5px;
+  color: #111827;
+  flex-shrink: 0;
+}
+
+.q-option-img-item img {
+  max-height: 76px;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.q-option-images-compact .q-option-img-item img {
+  max-height: 54px;
+}
+
+.q-option-images-print .q-option-img-item img {
+  max-height: 92px;
+}

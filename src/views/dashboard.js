@@ -1,4 +1,4 @@
-import { state, t, computePaperStats } from '../state/store.js';
+import { state, t, computePaperStats, getKnowledgeTree } from '../state/store.js';
 import { TREND_DATA } from '../data/seed.js';
 import { icon } from '../components/icons.js';
 import { renderSparkline, renderDualAreaChart, renderGradientBarChart } from '../components/charts.js';
@@ -17,9 +17,10 @@ export function renderDashboard() {
     return { label: state.lang === 'zh' ? typeShort[type] : type, count, pct };
   });
 
-  // Coverage rate
+  // Coverage rate computed dynamically from knowledge tree
+  const treeModules = getKnowledgeTree().reduce((sum, s) => sum + s.children.length, 0) || 1;
   const uniqueKps = new Set(state.questions.map(q => q.knowledge));
-  const coveragePct = Math.min(100, Math.round((uniqueKps.size / 8) * 1000) / 10);
+  const coveragePct = Math.min(100, Math.round((uniqueKps.size / treeModules) * 1000) / 10);
 
   // Filter papers for table
   const filteredPapers = state.papers.filter(p => {

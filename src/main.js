@@ -11,7 +11,9 @@ import {
   createNewPaper,
   smartAssemblePaper,
   resetDemoData,
-  formatNow
+  formatNow,
+  escHtml,
+  formatMultiline
 } from './state/store.js';
 import { renderShell } from './components/shell.js';
 import { renderDashboard } from './views/dashboard.js';
@@ -447,7 +449,7 @@ appEl.addEventListener('click', e => {
       toast('已导出结构化 JSON 试卷数据');
     } else if (act === 'export-paper-html') {
       const sheet = document.getElementById('a4Sheet');
-      const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>${getActivePaper().title}</title><style>body{font-family:"SimSun","Microsoft YaHei",serif;padding:24px;color:#111;max-width:820px;margin:auto;line-height:1.7}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #333;padding:6px;text-align:center}.a4-seal-strip{display:none}.a4-options{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin:4px 0 8px 20px}.a4-answer-box{background:#f5f6ff;border-left:3px solid #5B5CE6;padding:8px 12px;margin:6px 0 12px 20px;font-size:13px}</style></head><body>${sheet ? sheet.innerHTML : ''}</body></html>`;
+      const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>${escHtml(getActivePaper().title)}</title><style>body{font-family:"SimSun","Microsoft YaHei",serif;padding:24px;color:#111;max-width:820px;margin:auto;line-height:1.7}table{width:100%;border-collapse:collapse;margin:16px 0}th,td{border:1px solid #333;padding:6px;text-align:center}.a4-seal-strip{display:none}.a4-options{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin:4px 0 8px 20px}.a4-answer-box{background:#f5f6ff;border-left:3px solid #5B5CE6;padding:8px 12px;margin:6px 0 12px 20px;font-size:13px}.q-figures{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:8px 0}.q-figure-img{max-height:180px;max-width:100%;object-fit:contain}.q-option-images{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0 8px 20px}.q-option-img-item{display:flex;align-items:center;gap:6px}.q-option-img-item img{max-height:95px;max-width:100%;object-fit:contain}</style></head><body>${sheet ? sheet.innerHTML : ''}</body></html>`;
       downloadFile(`${getActivePaper().id}.html`, html, 'text/html;charset=utf-8');
       toast('已导出可打印独立 HTML 试卷');
     } else if (act === 'export-backup-json') {
@@ -519,15 +521,15 @@ appEl.addEventListener('input', e => {
     container.innerHTML = `
       <div style="font-size:11px;font-weight:600;color:var(--text-subtle);padding:4px 10px 6px;">匹配试题 (${matchedQs.length})</div>
       ${matchedQs.length ? matchedQs.map(q => `
-        <button class="cmd-item" data-view-q="${q.id}">
-          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${q.id} · ${q.stem}</span>
-          <span class="tag">${q.knowledge}</span>
+        <button class="cmd-item" data-view-q="${escHtml(q.id)}">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(q.id)} · ${escHtml(q.stem)}</span>
+          <span class="tag">${escHtml(q.knowledge)}</span>
         </button>
       `).join('') : '<div style="padding:8px 12px;color:var(--text-muted);font-size:12.5px;">无匹配试题</div>'}
       <div style="font-size:11px;font-weight:600;color:var(--text-subtle);padding:10px 10px 6px;">匹配试卷 (${matchedPapers.length})</div>
       ${matchedPapers.map(p => `
-        <button class="cmd-item" data-open-paper="${p.id}">
-          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${p.id} · ${p.title}</span>
+        <button class="cmd-item" data-open-paper="${escHtml(p.id)}">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(p.id)} · ${escHtml(p.title)}</span>
           <span class="tag">编辑</span>
         </button>
       `).join('')}
@@ -544,12 +546,12 @@ appEl.addEventListener('input', e => {
       const opts = String(fd.get('options') || '').split('\n').map(s => s.trim()).filter(Boolean);
       preview.innerHTML = `
         <div style="display:flex;gap:6px;margin-bottom:8px;">
-          <span class="badge badge-info">${fd.get('type')}</span>
-          <span class="badge badge-warning">${fd.get('difficulty')}</span>
-          <span class="tag">${fd.get('score')} 分</span>
+          <span class="badge badge-info">${escHtml(fd.get('type'))}</span>
+          <span class="badge badge-warning">${escHtml(fd.get('difficulty'))}</span>
+          <span class="tag">${escHtml(fd.get('score'))} 分</span>
         </div>
-        <div style="font-weight:600;line-height:1.6;margin-bottom:8px;">${stem}</div>
-        ${opts.length ? `<div style="font-size:13px;color:var(--text-secondary);display:grid;gap:4px;">${opts.map(o => `<div>${o}</div>`).join('')}</div>` : ''}
+        <div style="font-weight:600;line-height:1.6;margin-bottom:8px;">${formatMultiline(stem)}</div>
+        ${opts.length ? `<div style="font-size:13px;color:var(--text-secondary);display:grid;gap:4px;">${opts.map(o => `<div>${escHtml(o)}</div>`).join('')}</div>` : ''}
       `;
     }
   }
@@ -616,11 +618,12 @@ appEl.addEventListener('submit', e => {
     const fd = new FormData(e.target);
     const existingId = String(fd.get('id') || '').trim();
     const options = String(fd.get('options') || '').split('\n').map(s => s.trim()).filter(Boolean);
+    const existingQ = existingId ? state.questions.find(item => item.id === existingId) : null;
     const qObj = {
-      id: existingId || `Q-${1001 + state.questions.length + Math.floor(Math.random() * 90)}`,
-      subject: String(fd.get('subject')),
-      knowledge: String(fd.get('knowledge')),
-      chapter: String(fd.get('chapter')),
+      id: existingId || `MATH-${1001 + state.questions.length + Math.floor(Math.random() * 90)}`,
+      subject: String(fd.get('subject')).trim(),
+      knowledge: String(fd.get('knowledge')).trim(),
+      chapter: String(fd.get('chapter')).trim(),
       type: String(fd.get('type')),
       difficulty: String(fd.get('difficulty')),
       score: Number(fd.get('score')) || 5,
@@ -628,8 +631,10 @@ appEl.addEventListener('submit', e => {
       options,
       answer: String(fd.get('answer')).trim(),
       explanation: String(fd.get('explanation')).trim() || '暂无解析说明。',
-      author: '张明远',
-      updatedAt: formatNow().slice(0, 10)
+      author: existingQ?.author || '数学教研组',
+      updatedAt: formatNow().slice(0, 10),
+      ...(existingQ?.images ? { images: existingQ.images } : {}),
+      ...(existingQ?.optionImages ? { optionImages: existingQ.optionImages } : {})
     };
 
     if (existingId) {

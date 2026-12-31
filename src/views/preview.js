@@ -1,4 +1,4 @@
-import { state, getActivePaper, getQuestionById, computePaperStats } from '../state/store.js';
+import { state, getActivePaper, getQuestionById, computePaperStats, escHtml, formatMultiline, renderQuestionImages } from '../state/store.js';
 import { icon } from '../components/icons.js';
 
 export function renderPreview() {
@@ -32,15 +32,15 @@ export function renderPreview() {
         ${paper.showSeal ? `
           <div class="a4-seal-strip">
             <span>密 封 线 内 不 要 答 题</span>
-            <span>学院：__________ 班级：________ 姓名：________ 学号：____________</span>
+            <span>学校：__________ 班级：________ 姓名：________ 考号：____________</span>
             <span>密 封 线</span>
           </div>
         ` : ''}
 
         <div class="a4-body">
-          <div class="a4-school">${state.schoolHeader}</div>
-          <h1 class="a4-title">${paper.title}${isTeacher ? '（教师解析版）' : ''}</h1>
-          <div class="a4-subtitle">${paper.subtitle} · 共 ${stats.count} 题 · 卷面总分 ${stats.totalScore} 分</div>
+          <div class="a4-school">${escHtml(state.schoolHeader)}</div>
+          <h1 class="a4-title">${escHtml(paper.title)}${isTeacher ? '（教师解析版）' : ''}</h1>
+          <div class="a4-subtitle">${escHtml(paper.subtitle)} · 共 ${stats.count} 题 · 卷面总分 ${stats.totalScore} 分</div>
 
           <table class="a4-score-table">
             <thead>
@@ -80,17 +80,18 @@ export function renderPreview() {
                   qNo += 1;
                   return `
                     <div class="a4-question">
-                      <div><strong>${qNo}.</strong> ${q.stem} <span style="color:#4B5563;font-size:12px;">（${it.score} 分）</span></div>
+                      <div><strong>${qNo}.</strong> ${formatMultiline(q.stem)} <span style="color:#4B5563;font-size:12px;">（${it.score} 分）</span></div>
+                      ${renderQuestionImages(q, { print: true })}
                       ${q.options && q.options.length ? `
                         <div class="a4-options">
-                          ${q.options.map(opt => `<div>${opt}</div>`).join('')}
+                          ${q.options.map(opt => `<div>${escHtml(opt)}</div>`).join('')}
                         </div>
                       ` : ''}
                       ${!isTeacher && q.type === 'essay' ? `<div style="height:76px;border-bottom:1px dashed #D1D5DB;margin:8px 0 6px 22px;"></div>` : ''}
                       ${isTeacher ? `
                         <div class="a4-answer-box">
-                          <div><strong>【参考答案】</strong>${q.answer}</div>
-                          <div style="margin-top:3px;"><strong>【命题意图与解析】</strong>${q.explanation}（知识点：${q.knowledge} · 难度：${q.difficulty}）</div>
+                          <div><strong>【参考答案】</strong>${formatMultiline(q.answer)}</div>
+                          <div style="margin-top:4px;"><strong>【命题意图与解析】</strong>${formatMultiline(q.explanation)}（知识点：${escHtml(q.knowledge)} · 难度：${escHtml(q.difficulty)}）</div>
                         </div>
                       ` : ''}
                     </div>

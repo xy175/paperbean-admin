@@ -1,4 +1,4 @@
-import { state, t, getPaperQuestionIds, getActivePaper, computePaperStats } from '../state/store.js';
+import { state, t, getPaperQuestionIds, getActivePaper, computePaperStats, escHtml, formatMultiline, renderQuestionImages } from '../state/store.js';
 import { icon } from '../components/icons.js';
 
 export function renderQuestionBank() {
@@ -31,7 +31,7 @@ export function renderQuestionBank() {
     <div class="page-header">
       <div>
         <h1 class="page-title">标准化试题库（Question Bank）</h1>
-        <p class="page-subtitle">当前正在为《${activePaper ? activePaper.title : '未选择试卷'}》选题 · 已选 ${stats.count} 题（共 ${stats.totalScore} 分）</p>
+        <p class="page-subtitle">当前正在为《${activePaper ? escHtml(activePaper.title) : '未选择试卷'}》选题 · 已选 ${stats.count} 题（共 ${stats.totalScore} 分）</p>
       </div>
       <div class="page-actions">
         <button class="btn" data-nav="editor">${icon('plus', 15)}<span>录入新试题</span></button>
@@ -86,13 +86,14 @@ export function renderQuestionBank() {
               const selected = activeIds.has(q.id);
               return `
                 <tr>
-                  <td style="font-family:var(--font-mono);font-size:12px;color:var(--text-muted);">${q.id}</td>
+                  <td style="font-family:var(--font-mono);font-size:12px;color:var(--text-muted);">${escHtml(q.id)}</td>
                   <td>
-                    <div style="font-weight:500;color:var(--text-primary);margin-bottom:5px;line-height:1.5;">${q.stem}</div>
+                    <div style="font-weight:500;color:var(--text-primary);margin-bottom:5px;line-height:1.55;">${formatMultiline(q.stem)}</div>
+                    ${renderQuestionImages(q, { compact: true })}
                     <div class="q-meta-row">
-                      <span class="tag">${q.subject}</span>
-                      <span class="tag">${q.knowledge} · ${q.chapter}</span>
-                      <span style="font-size:11.5px;color:var(--text-subtle);">命题人：${q.author}</span>
+                      <span class="tag">${escHtml(q.subject)}</span>
+                      <span class="tag">${escHtml(q.knowledge)} · ${escHtml(q.chapter)}</span>
+                      <span style="font-size:11.5px;color:var(--text-subtle);">来源：${escHtml(q.author)}</span>
                     </div>
                   </td>
                   <td><span class="badge badge-info">${t(`types.${q.type}`)}</span></td>
@@ -100,11 +101,11 @@ export function renderQuestionBank() {
                   <td style="font-weight:600;">${q.score} 分</td>
                   <td>
                     <div style="display:flex;align-items:center;gap:6px;">
-                      <button class="btn btn-xs ${selected ? 'btn-soft' : 'btn-primary'}" data-toggle-q="${q.id}">
+                      <button class="btn btn-xs ${selected ? 'btn-soft' : 'btn-primary'}" data-toggle-q="${escHtml(q.id)}">
                         ${selected ? icon('check', 13) + '<span>已在试卷</span>' : icon('plus', 13) + '<span>加入组卷</span>'}
                       </button>
-                      <button class="btn btn-xs" data-view-q="${q.id}" title="查看解析">${icon('eye', 13)}</button>
-                      <button class="btn btn-xs" data-edit-q="${q.id}" title="编辑试题">${icon('edit', 13)}</button>
+                      <button class="btn btn-xs" data-view-q="${escHtml(q.id)}" title="查看解析">${icon('eye', 13)}</button>
+                      <button class="btn btn-xs" data-edit-q="${escHtml(q.id)}" title="编辑试题">${icon('edit', 13)}</button>
                     </div>
                   </td>
                 </tr>
